@@ -17,18 +17,18 @@
 ## 2. 数学公式与理论框架 (Mathematical Framework)
 
 ### 2.1 注意力头的前向计算解耦
-对于第 $l$ 层的第 $h$ 个注意力头，给定目标位置 $i$ 和源位置 $j$，其输入残差流分别为 $x_i, x_j \in \mathbb{R}^{d_{	ext{model}}}$。注意力的单头计算可以严格分解为：
+对于第 $l$ 层的第 $h$ 个注意力头，给定目标位置 $i$ 和源位置 $j$，其输入残差流分别为 $x_i, x_j \in \mathbb{R}^{d_{\text{model}}}$。注意力的单头计算可以严格分解为：
 
 **1. 寻址/注意力分数（由 QK 电路独立决定）：**
-$$a_{i,j} = 	ext{softmax}_j \left( rac{(x_i W^Q)(x_j W^K)^T}{\sqrt{d_{	ext{head}}}} 
-ight) = 	ext{softmax}_j \left( rac{x_i W^{QK} x_j^T}{\sqrt{d_{	ext{head}}}} 
-ight)$$
-其中 $W^{QK} = W^Q (W^K)^T \in \mathbb{R}^{d_{	ext{model}} 	imes d_{	ext{model}}}$。
+$$a_{i,j} = \text{softmax}_j \left( \frac{(x_i W^Q)(x_j W^K)^T}{\sqrt{d_{\text{head}}}} 
+\right) = \text{softmax}_j \left( \frac{x_i W^{QK} x_j^T}{\sqrt{d_{\text{head}}}} 
+\right)$$
+其中 $W^{QK} = W^Q (W^K)^T \in \mathbb{R}^{d_{\text{model}} \times d_{\text{model}}}$。
 
 **2. 提取与传递（由 OV 电路独立决定）：**
-该单头对目标位置 $i$ 最终输出的贡献 $O_i \in \mathbb{R}^{d_{	ext{model}}}$ 为：
+该单头对目标位置 $i$ 最终输出的贡献 $O_i \in \mathbb{R}^{d_{\text{model}}}$ 为：
 $$O_i = \sum_j a_{i,j} (x_j W^V) W^O = \sum_j a_{i,j} (x_j W^{OV})$$
-其中 $W^{OV} = W^V W^O \in \mathbb{R}^{d_{	ext{model}} 	imes d_{	ext{model}}}$。
+其中 $W^{OV} = W^V W^O \in \mathbb{R}^{d_{\text{model}} \times d_{\text{model}}}$。
 
 ### 2.2 OV-Only 编辑的优化目标
 假设我们需要将某条事实从 $(s, r, o)$ 修改为 $(s, r, o^*)$（例如 $s$=巴黎, $o$=法国, $o^*$=英国）。
@@ -40,7 +40,7 @@ $$v_{old} = x_j W^{OV}$$
 
 我们期望该头在看到相同的输入 $x_j$ 时，能输出一个包含新事实的特征向量 $v_{new}$，从而最大化新对象 $o^*$ 的生成概率：
 $$v_{new} \approx v_{old} + \delta$$
-其中 $\delta \in \mathbb{R}^{d_{	ext{model}}}$ 为引导网络预测新对象 $o^*$ 的最优方向（可直接通过对数似然损失的梯度反向求导得到）。
+其中 $\delta \in \mathbb{R}^{d_{\text{model}}}$ 为引导网络预测新对象 $o^*$ 的最优方向（可直接通过对数似然损失的梯度反向求导得到）。
 
 **我们的编辑目标是寻找一个更新矩阵 $\Delta W^{OV}$，使得：**
 $$x_j (W^{OV} + \Delta W^{OV}) \approx v_{new}$$
@@ -55,16 +55,16 @@ $$a_{i,j}^{post-edit} \equiv a_{i,j}^{pre-edit}$$
 
 设 $k = x_j$ 为需更新的源输入特征，我们希望植入新的映射 $k \mapsto v_{new}$。
 理论上对 $W^{OV}$ 的最小范数更新解为：
-$$\Delta W^{OV} = rac{k^T (v_{new} - k W^{OV})}{k k^T} = rac{k^T \delta}{\|k\|^2}$$
+$$\Delta W^{OV} = \frac{k^T (v_{new} - k W^{OV})}{k k^T} = \frac{k^T \delta}{\|k\|^2}$$
 *(注：为了避免破坏同维度的其他特征，实际实现中可采用类似 MEMIT 的做法，利用预计算的协方差矩阵 $C$ 做正规化缩放：$\Delta W^{OV} = C^{-1} k^T (k C^{-1} k^T)^{-1} \delta$)*
 
-然而，实际模型中并未存储 $d_{	ext{model}} 	imes d_{	ext{model}}$ 的 $W^{OV}$，而是分别存储了 $W^V \in \mathbb{R}^{d_{	ext{model}} 	imes d_{	ext{head}}}$ 和 $W^O \in \mathbb{R}^{d_{	ext{head}} 	imes d_{	ext{model}}}$。因此，我们需要将低维的 $\Delta W^{OV}$ 分解回这两个矩阵中：
+然而，实际模型中并未存储 $d_{\text{model}} \times d_{\text{model}}$ 的 $W^{OV}$，而是分别存储了 $W^V \in \mathbb{R}^{d_{\text{model}} \times d_{\text{head}}}$ 和 $W^O \in \mathbb{R}^{d_{\text{head}} \times d_{\text{model}}}$。因此，我们需要将低维的 $\Delta W^{OV}$ 分解回这两个矩阵中：
 $$(W^V + \Delta W^V)(W^O + \Delta W^O) \approx W^{OV} + \Delta W^{OV}$$
 **最优雅的简化策略 (W_O Only Edit)**：
 由于 $W^V$ 的核心作用是将高维残差降维，而 $W^O$ 负责将低维特征重新“投影/写回”到残差流中对应的词汇方向上。考虑到我们要改变的是“输出的内容方向”，因此只需固定 $W^V$（即 $\Delta W^V=0$），仅对 $W^O$ 进行更新：
 $$W^V (W^O + \Delta W^O) \approx v_{new}$$
-设该头计算出的 Value 向量为 $h_v = x_j W^V \in \mathbb{R}^{d_{	ext{head}}}$，则针对 $W^O$ 的最优秩一更新公式为：
-$$\Delta W^O = rac{h_v^T \delta}{\|h_v\|^2}$$
+设该头计算出的 Value 向量为 $h_v = x_j W^V \in \mathbb{R}^{d_{\text{head}}}$，则针对 $W^O$ 的最优秩一更新公式为：
+$$\Delta W^O = \frac{h_v^T \delta}{\|h_v\|^2}$$
 
 ---
 
@@ -89,7 +89,7 @@ $$\Delta W^O = rac{h_v^T \delta}{\|h_v\|^2}$$
   - 前向传播，收集关键头对主语 $s$ 的激活值 $x_j$ 及 $h_v = x_j W^V$。
   - 运用梯度下降/反向传播求解能最大化新对象 $o^*$ 对数似然的残差修正目标向量 $\delta$。
 - **进行外科手术级注入**：
-  - **变体 A (W_O Only)**：使用闭式解 $\Delta W^O = rac{h_v^T \delta}{\|h_v\|^2}$ 直接修改 $W^O$。
+  - **变体 A (W_O Only)**：使用闭式解 $\Delta W^O = \frac{h_v^T \delta}{\|h_v\|^2}$ 直接修改 $W^O$。
   - **变体 B (W_V Only)**：作为对照，固定 $W^O$ 仅修改 $W^V$（可能需要伪逆求解）。
   - **变体 C (Full Head Edit)**：同时不受限地更新 $W^Q, W^K, W^V, W^O$。
 
@@ -112,7 +112,7 @@ $$\Delta W^O = rac{h_v^T \delta}{\|h_v\|^2}$$
 ## 5. 潜在挑战与解决方案
 
 1. **容量不足 (Capacity Bottleneck)**：
-   - *风险*：单头 $W^O$ 的维度仅为 $d_{	ext{head}} 	imes d_{	ext{model}}$（如 128x4096），远小于 FFN 的维度，批量编辑 (Mass-Editing) 几万条知识可能导致秩崩溃。
+   - *风险*：单头 $W^O$ 的维度仅为 $d_{\text{head}} \times d_{\text{model}}$（如 128x4096），远小于 FFN 的维度，批量编辑 (Mass-Editing) 几万条知识可能导致秩崩溃。
    - *对策*：在本文中战略性放弃超大规模批量编辑的对拼，主打“**单点精准编辑 (Single Fact / Sequential Editing)**”。核心卖点是**接近零的副作用**和**优雅的底层机制**。若审稿人要求，可提出扩展方案：联合更新连续多层的 Top-K 关键头的 OV 矩阵。
 2. **知识并非单点存储 (Distributed Knowledge)**：
    - *风险*：仅修改一个 Head 的 $W^O$ 可能无法完全压制深层 FFN 的原始记忆。

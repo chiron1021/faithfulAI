@@ -340,6 +340,7 @@ OV 单元是注意力头的“写”端，决定**从源位置读出并传递到
 **数学形式**：常用 $s_j = \|o_j\|_p$（如 L2 范数）或 $s_j = \max_k |(o_j)_k|$（L∞），按分数排序或阈值筛选：$O_{\text{salient}} = \arg\max_{\text{top-}k} s_j$。
 
 **适用对象**：
+
 - **静态参数**：权重矩阵行范数 $\|W^{\text{in}}[j,:]\|$，用于找“heavy hitters”、异常值、知识存储
 - **动态组件**：神经元激活 $s^l$、SAE 特征激活 $a_j$、注意力分数 $A^{l,h}$
 
@@ -363,6 +364,7 @@ OV 单元是注意力头的“写”端，决定**从源位置读出并传递到
 - **Ablation**：将 $o$ 置零或均值，观察性能下降，验证因果必要性
 
 **举例说明**：
+
 - **Causal Tracing（Meng et al.）**——知识定位：以 “The Space Needle” → “Seattle” 为例。（1）**Corrupted Run**：对主体 token 嵌入加噪声，使正确预测概率大幅下降；（2）**Patched Run**：逐层、逐位置把 clean 状态的激活粘贴回 corrupted 计算图；（3）**效应度量**：用 Indirect Effect (IE) 衡量恢复程度，IE 高的 $(l, i)$ 即承载关键信息的位置。结论：事实回忆依赖早期 FFN 在主体位置的检索 + 后期 MHA 在最后一个 token 的信息传递。
 - **Ablation 验证**：对特定 attention head 或神经元做 mask，若任务性能显著下降，则证明其为因果必要。
 
